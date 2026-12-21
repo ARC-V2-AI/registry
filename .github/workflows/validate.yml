@@ -1,0 +1,59 @@
+name: Registry Schema Validation
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out Registry
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install JSON Schema validator
+        run: python -m pip install --upgrade jsonschema
+      - name: Validate catalog against local schemas
+        run: |
+          python - <<'PY'
+          import json
+          from pathlib import Path
+          from jsonschema import Draft202012Validator
+          from referencing import Registry, Resource
+
+          root = Path(".")
+          catalog = json.loads((root / "registry.json").read_text(encoding="utf-8"))
+          schema_files = [
+              "schemas/registry.schema.json",
+              "schemas/service-entry.schema.json",
+              "schemas/service.schema.json",
+          ]
+          schemas = {
+              f"https://raw.githubusercontent.com/ARC-V2-AI/registry/main/{name}":
+                  json.loads((root / name).read_text(encoding="utf-8"))
+              for name in schema_files
+          }
+          resources = Registry().with_resources(
+              (uri, Resource.from_contents(schema))
+              for uri, schema in schemas.items()
+          )
+          root_schema = schemas[
+              "https://raw.githubusercontent.com/ARC-V2-AI/registry/main/schemas/registry.schema.json"
+          ]
+          Draft202012Validator.check_schema(root_schema)
+          validator = Draft202012Validator(root_schema, registry=resources)
+          errors = sorted(validator.iter_errors(catalog), key=lambda error: list(error.path))
+          if errors:
+              for error in errors:
+                  print(f"{list(error.path)}: {error.message}")
+              raise SystemExit(1)
+          print("Registry catalog matches the local Draft 2020-12 schemas.")
+          PY
