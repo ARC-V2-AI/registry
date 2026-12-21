@@ -3,7 +3,7 @@
   "services": {
     "inference-runtime": {
       "repository": "https://github.com/ARC-V2-AI/inference-runtime.git",
-      "ref": "main",
+      "ref": "v0.5.2",
       "metadata": {
         "module": "arc_v2_inference_runtime.service",
         "name": "ARC Inference Runtime Server",
